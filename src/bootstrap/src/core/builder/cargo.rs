@@ -113,7 +113,11 @@ impl Cargo {
 
         match cmd_kind {
             // No need to configure the target linker for these command types.
-            Kind::Clean | Kind::Check | Kind::Format | Kind::Setup => {}
+            //
+            // Note: `check` still needs the C/C++ toolchain environment variables (CC/CXX,
+            // CFLAGS/CXXFLAGS, etc.) for build scripts such as `rustc_llvm`, so we do configure
+            // the linker for `check`.
+            Kind::Clean | Kind::Format | Kind::Setup => {}
             _ => {
                 cargo.configure_linker(builder, mode);
             }

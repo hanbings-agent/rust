@@ -1273,17 +1273,33 @@ impl Step for LibcxxVersionTool {
                 t!(fs::create_dir_all(&out_dir));
             }
 
-            let compiler = builder.cxx(self.target).unwrap();
-            let mut cmd = command(compiler);
+            // Prefer the configured C++ compiler, but fall back to `g++`/`c++` when the
+            // configured compiler can't locate the system's C++ headers (common in minimal
+            // environments).
+            let mut compilers = vec![builder.cxx(self.target).unwrap()];
+            if cfg!(unix) {
+                compilers.push("g++".into());
+                compilers.push("c++".into());
+            }
 
-            cmd.arg("-o")
-                .arg(&executable)
-                .arg(builder.src.join("src/tools/libcxx-version/main.cpp"));
+            let mut built = false;
+            for compiler in compilers {
+                let mut cmd = command(&compiler);
+                cmd.arg("-o")
+                    .arg(&executable)
+                    .arg(builder.src.join("src/tools/libcxx-version/main.cpp"));
 
-            cmd.run(builder);
+                // Don't abort the whole bootstrap on the first compiler failure; we may have a
+                // working fallback.
+                let mut cmd = cmd.allow_failure();
+                if cmd.run(builder) && executable.exists() {
+                    built = true;
+                    break;
+                }
+            }
 
-            if !executable.exists() {
-                panic!("Something went wrong. {} is not present", executable.display());
+            if !built {
+                panic!("failed to build {} with any C++ compiler", executable.display());
             }
         }
 

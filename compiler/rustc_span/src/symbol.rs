@@ -1327,6 +1327,7 @@ symbols! {
         manually_drop,
         map,
         map_err,
+        map_literals,
         marker,
         marker_trait_attr,
         masked,
