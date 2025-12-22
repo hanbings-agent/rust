@@ -1454,7 +1454,11 @@ impl<'a> Parser<'a> {
             } else if this.check(exp!(OpenParen)) {
                 this.parse_expr_tuple_parens(restrictions)
             } else if this.check(exp!(OpenBrace)) {
-                this.parse_expr_block(None, lo, BlockCheckMode::Default)
+                if let Some(expr) = this.maybe_parse_map_literal(lo)? {
+                    Ok(expr)
+                } else {
+                    this.parse_expr_block(None, lo, BlockCheckMode::Default)
+                }
             } else if this.check(exp!(Or)) || this.check(exp!(OrOr)) {
                 this.parse_expr_closure().map_err(|mut err| {
                     // If the input is something like `if a { 1 } else { 2 } | if a { 3 } else { 4 }`
@@ -1554,6 +1558,139 @@ impl<'a> Parser<'a> {
                 this.parse_expr_lit()
             }
         })
+    }
+
+    /// Tries to parse a map-like collection literal:
+    ///
+    /// ```text
+    /// { k1, v1, k2, v2, ... }
+    /// ```
+    ///
+    /// This is intentionally "opt-in" (feature-gated) syntax sugar aimed at
+    /// simplifying map initialization. To avoid breaking existing code, we only
+    /// commit to this parse if the first expression is immediately followed by
+    /// a top-level comma. Otherwise, we restore the snapshot and let normal
+    /// block parsing handle `{ ... }`.
+    fn maybe_parse_map_literal(&mut self, lo: Span) -> PResult<'a, Option<P<Expr>>> {
+        // We only attempt this from the `{` branch in `parse_expr_bottom`.
+        debug_assert!(self.check_noexpect(&token::OpenBrace));
+
+        // Probe in a snapshot first: don't emit errors for normal blocks like `{ let x = 1; ... }`.
+        // We only commit to this syntax if the first expression is followed by a top-level comma.
+        let snapshot = self.create_snapshot_for_diagnostic();
+        self.bump(); // `{`
+
+        // `{}` remains an empty block (unit), not an empty map literal.
+        if self.check(exp!(CloseBrace)) {
+            self.restore_snapshot(snapshot);
+            return Ok(None);
+        }
+
+        // Avoid spurious diagnostics for normal blocks that start with a `let` statement
+        // (e.g. `{ let x = 1; x }`), which `parse_expr()` would otherwise treat as a
+        // restricted `let`-expression and eagerly emit an error.
+        if self.token.is_keyword(kw::Let) {
+            self.restore_snapshot(snapshot);
+            return Ok(None);
+        }
+
+        // `use`/`static` at the start of a block are usually items/statements; probing with
+        // `parse_expr()` would misinterpret them as closure qualifiers and can emit spurious
+        // feature-gate diagnostics.
+        if self.token.is_keyword(kw::Use) || self.token.is_keyword(kw::Static) {
+            self.restore_snapshot(snapshot);
+            return Ok(None);
+        }
+
+        // Likewise, blocks can start with attributes (`#![...]` or `#[...]`).
+        // Those are valid in blocks/macros, but we intentionally do not support them as the
+        // first token inside a map literal.
+        if self.token == token::Pound {
+            self.restore_snapshot(snapshot);
+            return Ok(None);
+        }
+
+        let first_key = match self.parse_expr() {
+            Ok(e) => e,
+            Err(err) => {
+                err.cancel();
+                self.restore_snapshot(snapshot);
+                return Ok(None);
+            }
+        };
+        if !self.eat(exp!(Comma)) {
+            self.restore_snapshot(snapshot);
+            return Ok(None);
+        }
+
+        // It's a map literal; restore and parse for real.
+        drop(first_key);
+        self.restore_snapshot(snapshot);
+        self.parse_map_literal_expr(lo).map(Some)
+    }
+
+    fn parse_map_literal_expr(&mut self, lo: Span) -> PResult<'a, P<Expr>> {
+        debug_assert!(self.check_noexpect(&token::OpenBrace));
+
+        self.bump(); // `{`
+
+        let first_key = self.parse_expr()?;
+        self.expect(exp!(Comma))?;
+
+        // We have `{ key,` so this is unambiguously the new syntax.
+        let mut pairs: ThinVec<(P<Expr>, P<Expr>)> = ThinVec::new();
+
+        let mut key = first_key;
+        loop {
+            let value = self.parse_expr()?;
+            pairs.push((key, value));
+
+            // End of literal: `{ k, v }`
+            if self.eat(exp!(CloseBrace)) {
+                break;
+            }
+
+            // Separator between pairs.
+            self.expect(exp!(Comma))?;
+
+            // Trailing comma: `{ k, v, }`
+            if self.eat(exp!(CloseBrace)) {
+                break;
+            }
+
+            // Next key/value pair.
+            key = self.parse_expr()?;
+            self.expect(exp!(Comma))?;
+        }
+
+        let span = lo.to(self.prev_token.span);
+        self.psess.gated_spans.gate(sym::map_literals, span);
+
+        // Desugar `{ k1, v1, ... }` to:
+        // `::core::iter::FromIterator::from_iter([ (k1, v1), ... ])`
+        //
+        // This keeps evaluation order (left-to-right) and relies on `FromIterator`
+        // for the target type, similar to `.collect()`.
+        let seg = |s: &str| PathSegment::from_ident(Ident::new(Symbol::intern(s), span));
+        let from_iter_path = Path {
+            span,
+            segments: thin_vec![
+                PathSegment::path_root(span),
+                seg("core"),
+                seg("iter"),
+                seg("FromIterator"),
+                seg("from_iter"),
+            ],
+            tokens: None,
+        };
+        let fun = self.mk_expr(span, ExprKind::Path(None, from_iter_path));
+
+        let tuple_exprs: ThinVec<P<Expr>> = pairs
+            .into_iter()
+            .map(|(k, v)| self.mk_expr(k.span.to(v.span), ExprKind::Tup(thin_vec![k, v])))
+            .collect();
+        let array_expr = self.mk_expr(span, ExprKind::Array(tuple_exprs));
+        Ok(self.mk_expr(span, ExprKind::Call(fun, thin_vec![array_expr])))
     }
 
     fn parse_expr_lit(&mut self) -> PResult<'a, P<Expr>> {
