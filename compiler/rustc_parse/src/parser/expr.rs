@@ -2742,6 +2742,36 @@ impl<'a> Parser<'a> {
         let (mut cond, _) =
             self.parse_expr_res(Restrictions::NO_STRUCT_LITERAL | Restrictions::ALLOW_LET, attrs)?;
 
+        // Support a more natural "let chain" syntax using commas:
+        //
+        //     if let Some(x) = a, let None = b { ... }
+        //
+        // This is parsed as an `&&`-chain in the AST (same as `..., && let ...`), which keeps
+        // semantics unchanged (short-circuiting, temporary lifetimes/drop order) and reuses the
+        // existing let-chain validation and lowering logic.
+        //
+        // We intentionally only treat `, let ...` at the top level of a condition as chain
+        // separators. This avoids ambiguity with tuple expressions and keeps the change local to
+        // `if`/`while` condition parsing.
+        while self.token == token::Comma
+            && self.look_ahead(1, |t| t.is_keyword(kw::Let))
+        {
+            let comma_span = self.token.span;
+            self.bump(); // Eat `,`
+
+            let next_attrs = self.parse_outer_attributes()?;
+            let (next, _) = self.parse_expr_res(
+                Restrictions::NO_STRUCT_LITERAL | Restrictions::ALLOW_LET,
+                next_attrs,
+            )?;
+
+            let span = self.mk_expr_sp(&cond, cond.span, comma_span, next.span);
+            cond = self.mk_expr(
+                span,
+                ExprKind::Binary(Spanned { span: comma_span, node: BinOpKind::And }, cond, next),
+            );
+        }
+
         CondChecker::new(self, let_chains_policy).visit_expr(&mut cond);
 
         Ok(cond)
