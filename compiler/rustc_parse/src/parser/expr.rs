@@ -155,7 +155,41 @@ impl<'a> Parser<'a> {
         }
 
         self.expected_token_types.insert(TokenType::Operator);
-        while let Some(op) = self.check_assoc_op() {
+        // `matches` is parsed as a "trailing let" pseudo-expression in conditions:
+        //
+        //     if <expr> matches <pat> { ... }
+        //
+        // This reuses `ExprKind::Let(<pat>, <expr>, ..)`, i.e. it is equivalent to:
+        //
+        //     if let <pat> = <expr> { ... }
+        //
+        // To avoid breaking valid code that uses `matches` as an identifier, we only
+        // treat it specially when `Restrictions::ALLOW_LET` is enabled (which is only
+        // the case when parsing `if`/`while` conditions via `parse_expr_cond`).
+        loop {
+            if self.restrictions.contains(Restrictions::ALLOW_LET) {
+                if let Some((ident, IdentIsRaw::No)) = self.token.ident()
+                    && ident.name.as_str() == "matches"
+                {
+                    let lo = lhs.span;
+                    self.bump(); // Eat `matches`
+                    let pat = self.parse_pat_no_top_guard(
+                        None,
+                        RecoverComma::Yes,
+                        RecoverColon::Yes,
+                        CommaRecoveryMode::LikelyTuple,
+                    )?;
+                    let span = lo.to(pat.span);
+                    lhs = self.mk_expr(span, ExprKind::Let(pat, lhs, span, Recovered::No));
+                    parsed_something = true;
+                    // Continue parsing, to allow `&&` let-chains etc.
+                    continue;
+                }
+            }
+
+            let Some(op) = self.check_assoc_op() else {
+                break;
+            };
             let lhs_span = self.interpolated_or_expr_span(&lhs);
             let cur_op_span = self.token.span;
             let restrictions = if op.node.is_assign_like() {
