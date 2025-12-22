@@ -1564,9 +1564,12 @@ impl<'a> Parser<'a> {
             self.bump();
             (thin_vec![], Trailing::No)
         } else {
-            self.parse_delim_comma_seq(exp!(OpenBrace), exp!(CloseBrace), |p| {
-                p.parse_enum_variant(ident.span)
-            })
+            self.parse_unspanned_seq(
+                exp!(OpenBrace),
+                exp!(CloseBrace),
+                super::SeqSep::trailing_allowed_with_implicit_newline(exp!(Comma)),
+                |p| p.parse_enum_variant(ident.span),
+            )
             .map_err(|mut err| {
                 err.span_label(ident.span, "while parsing this enum");
                 // Try to recover `enum Foo { ident : Ty }`.
@@ -1940,6 +1943,16 @@ impl<'a> Parser<'a> {
             token::Comma => {
                 self.bump();
             }
+            // Allow an implicit separator between fields when the next field starts on a new line.
+            //
+            // This intentionally does *not* allow omitting commas between fields written on the
+            // same line.
+            token::DocComment(..) if self.token_is_implicitly_separated_since_prev() => {}
+            _ if self.token_is_implicitly_separated_since_prev()
+                && (self.token == TokenKind::Pound
+                    || self.token.is_keyword(kw::Pub)
+                    || self.token.is_keyword(kw::Unsafe)
+                    || self.token.is_ident()) => {}
             token::Semi => {
                 self.bump();
                 let sp = self.prev_token.span;

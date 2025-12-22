@@ -267,15 +267,24 @@ struct SeqSep<'a> {
     sep: Option<ExpTokenPair<'a>>,
     /// `true` if a trailing separator is allowed.
     trailing_sep_allowed: bool,
+    /// `true` if a separator may be omitted when the next element starts on a new line.
+    ///
+    /// This is only intended for a small set of "list-like" syntaxes where a newline can act as
+    /// an implicit separator (e.g. certain brace-delimited lists).
+    implicit_sep_on_newline: bool,
 }
 
 impl<'a> SeqSep<'a> {
     fn trailing_allowed(sep: ExpTokenPair<'a>) -> SeqSep<'a> {
-        SeqSep { sep: Some(sep), trailing_sep_allowed: true }
+        SeqSep { sep: Some(sep), trailing_sep_allowed: true, implicit_sep_on_newline: false }
+    }
+
+    fn trailing_allowed_with_implicit_newline(sep: ExpTokenPair<'a>) -> SeqSep<'a> {
+        SeqSep { sep: Some(sep), trailing_sep_allowed: true, implicit_sep_on_newline: true }
     }
 
     fn none() -> SeqSep<'a> {
-        SeqSep { sep: None, trailing_sep_allowed: false }
+        SeqSep { sep: None, trailing_sep_allowed: false, implicit_sep_on_newline: false }
     }
 }
 
@@ -869,6 +878,16 @@ impl<'a> Parser<'a> {
                             break;
                         }
                         Err(mut expect_err) => {
+                            // Some lists allow a newline to act as an implicit separator.
+                            // In those cases, accept a missing separator without emitting an error,
+                            // but only if the next element starts on a new line.
+                            if sep.implicit_sep_on_newline
+                                && self.token_is_implicitly_separated_since_prev()
+                            {
+                                self.current_closure.take();
+                                expect_err.cancel();
+                                // Proceed to parse the next element.
+                            } else {
                             let sp = self.prev_token.span.shrink_to_hi();
                             let token_str = pprust::token_kind_to_string(exp.tok);
 
@@ -957,6 +976,7 @@ impl<'a> Parser<'a> {
                                     }
                                 }
                             }
+                            }
                         }
                     }
                 }
@@ -973,6 +993,26 @@ impl<'a> Parser<'a> {
         }
 
         Ok((v, trailing, recovered))
+    }
+
+    /// Returns `true` if the current token starts on a new line compared to the previous token.
+    fn token_is_on_new_line_since_prev(&self) -> bool {
+        let sm = self.psess.source_map();
+        match (sm.lookup_line(self.prev_token.span.hi()), sm.lookup_line(self.token.span.lo())) {
+            (Ok(l), Ok(r)) => l.line < r.line,
+            _ => false,
+        }
+    }
+
+    /// Like [`token_is_on_new_line_since_prev`], but also treats macro-expanded tokens as
+    /// "implicitly separated".
+    ///
+    /// This is used for a small set of list-like syntaxes where we allow omitting separators in
+    /// macro expansions without relying on line information.
+    fn token_is_implicitly_separated_since_prev(&self) -> bool {
+        self.token_is_on_new_line_since_prev()
+            || self.prev_token.span.from_expansion()
+            || self.token.span.from_expansion()
     }
 
     fn recover_missing_braces_around_closure_body(
