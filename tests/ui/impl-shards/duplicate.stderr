@@ -1,0 +1,14 @@
+error[E0201]: duplicate definitions with name `a`:
+  --> $DIR/duplicate.rs:11:14
+   |
+LL |     fn a(&self);
+   |     ------------ item in trait
+...
+LL | impl A for B fn a(&self) {}
+   |              -------------- previous definition here
+LL | impl A for B fn a(&self) {}
+   |              ^^^^^^^^^^^^^^ duplicate definition
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0201`.

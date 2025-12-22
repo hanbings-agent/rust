@@ -568,6 +568,7 @@ impl<'a> Parser<'a> {
     ) -> PResult<'a, ItemKind> {
         let safety = self.parse_safety(Case::Sensitive);
         self.expect_keyword(exp!(Impl))?;
+        let impl_kw_span = self.prev_token.span;
 
         // First, parse generic parameters if necessary.
         let mut generics = if self.choose_generics_over_qpath(0) {
@@ -628,7 +629,47 @@ impl<'a> Parser<'a> {
 
         generics.where_clause = self.parse_where_clause()?;
 
-        let impl_items = self.parse_item_list(attrs, |p| p.parse_impl_item(ForceCollect::No))?;
+        // `impl Trait for Type { ... }` (existing) or `impl Trait for Type fn ...` (impl shards).
+        //
+        // The shard form is gated and desugars to an impl that contains exactly one associated item.
+        // We mark it with an internal attribute so later passes can merge shards.
+        let impl_items = if self.check(exp!(OpenBrace)) {
+            self.parse_item_list(attrs, |p| p.parse_impl_item(ForceCollect::No))?
+        } else {
+            // If we're not starting an item list, try parsing exactly one impl item.
+            // This supports:
+            //   impl A for B fn foo() { ... }
+            //
+            // NOTE: We intentionally keep this surface syntax narrow for now: it is intended
+            // as a building block for "impl shards" experiments.
+            if !self.token.is_keyword(kw::Fn)
+                && !self.is_async_fn()
+                && !self.token.is_keyword(kw::Const)
+                && !self.token.is_keyword(kw::Type)
+            {
+                // Preserve the existing diagnostics for missing `{ ... }`.
+                return self.unexpected_any();
+            }
+
+            // Record the syntax gate span (hard error will be emitted later if not enabled).
+            // Use a conservative span that starts at the `impl` keyword.
+            self.psess.gated_spans.gate(sym::impl_shards, impl_kw_span);
+
+            // Mark this impl so post-expansion passes can merge shards in the same module.
+            attrs.push(rustc_ast::attr::mk_attr_word(
+                &self.psess.attr_id_generator,
+                ast::AttrStyle::Outer,
+                ast::Safety::Default,
+                sym::rustc_impl_shard,
+                impl_kw_span,
+            ));
+
+            let parsed = self.parse_impl_item(ForceCollect::No)?;
+            let Some(Some(item)) = parsed else {
+                return self.unexpected_any();
+            };
+            thin_vec![item]
+        };
 
         let (of_trait, self_ty) = match ty_second {
             Some(ty_second) => {

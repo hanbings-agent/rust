@@ -469,6 +469,7 @@ pub fn check_crate(krate: &ast::Crate, sess: &Session, features: &Features) {
         "`if let` guards are experimental",
         "you can write `if matches!(<expr>, <pattern>)` instead of `if let <pattern> = <expr>`"
     );
+    gate_all!(impl_shards, "`impl` shards are experimental");
     gate_all!(
         async_trait_bounds,
         "`async` trait bounds are unstable",

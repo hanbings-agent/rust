@@ -130,6 +130,11 @@ fn configure_and_expand(
     let features = tcx.features();
     let lint_store = unerased_lint_store(tcx.sess);
     let crate_name = tcx.crate_name(LOCAL_CRATE);
+
+    // Merge `impl` shards as early as possible (pre-expansion) so subsequent phases
+    // see only the combined impl shape.
+    rustc_ast_passes::impl_shards::merge_impl_shards(&mut krate);
+
     let lint_check_node = (&krate, pre_configured_attrs);
     pre_expansion_lint(
         sess,
