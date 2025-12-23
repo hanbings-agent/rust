@@ -742,12 +742,16 @@ impl<'a> Parser<'a> {
             // Parse `[pat, pat,...]` as a slice pattern.
             let (pats, _) =
                 self.parse_delim_comma_seq(exp!(OpenBracket), exp!(CloseBracket), |p| {
-                    p.parse_pat_allow_top_guard(
-                        None,
-                        RecoverComma::No,
-                        RecoverColon::No,
-                        CommaRecoveryMode::EitherTupleOrPipe,
-                    )
+                    if p.eat_keyword(exp!(Ignored)) {
+                        Ok(p.mk_pat(p.prev_token.span, PatKind::Wild))
+                    } else {
+                        p.parse_pat_allow_top_guard(
+                            None,
+                            RecoverComma::No,
+                            RecoverColon::No,
+                            CommaRecoveryMode::EitherTupleOrPipe,
+                        )
+                    }
                 })?;
             PatKind::Slice(pats)
         } else if self.check(exp!(DotDot)) && !self.is_pat_range_end_start(1) {
@@ -990,12 +994,16 @@ impl<'a> Parser<'a> {
         let open_paren = self.token.span;
 
         let (fields, trailing_comma) = self.parse_paren_comma_seq(|p| {
-            p.parse_pat_allow_top_guard(
-                None,
-                RecoverComma::No,
-                RecoverColon::No,
-                CommaRecoveryMode::LikelyTuple,
-            )
+            if p.eat_keyword(exp!(Ignored)) {
+                Ok(p.mk_pat(p.prev_token.span, PatKind::Wild))
+            } else {
+                p.parse_pat_allow_top_guard(
+                    None,
+                    RecoverComma::No,
+                    RecoverColon::No,
+                    CommaRecoveryMode::LikelyTuple,
+                )
+            }
         })?;
 
         // Here, `(pat,)` is a tuple pattern.
@@ -1404,12 +1412,16 @@ impl<'a> Parser<'a> {
         path: Path,
     ) -> PResult<'a, PatKind> {
         let (fields, _) = self.parse_paren_comma_seq(|p| {
-            p.parse_pat_allow_top_guard(
-                None,
-                RecoverComma::No,
-                RecoverColon::No,
-                CommaRecoveryMode::EitherTupleOrPipe,
-            )
+            if p.eat_keyword(exp!(Ignored)) {
+                Ok(p.mk_pat(p.prev_token.span, PatKind::Wild))
+            } else {
+                p.parse_pat_allow_top_guard(
+                    None,
+                    RecoverComma::No,
+                    RecoverColon::No,
+                    CommaRecoveryMode::EitherTupleOrPipe,
+                )
+            }
         })?;
         if qself.is_some() {
             self.psess.gated_spans.gate(sym::more_qualified_paths, path.span);

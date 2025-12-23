@@ -87,6 +87,7 @@ pub enum TokenType {
     KwContractRequires,
     KwCrate,
     KwDefault,
+    KwIgnored,
     KwDyn,
     KwElse,
     KwEnum,
@@ -224,6 +225,7 @@ impl TokenType {
             KwContractRequires,
             KwCrate,
             KwDefault,
+            KwIgnored,
             KwDyn,
             KwElse,
             KwEnum,
@@ -299,6 +301,7 @@ impl TokenType {
             TokenType::KwContractRequires => Some(kw::ContractRequires),
             TokenType::KwCrate => Some(kw::Crate),
             TokenType::KwDefault => Some(kw::Default),
+            TokenType::KwIgnored => Some(kw::Ignored),
             TokenType::KwDyn => Some(kw::Dyn),
             TokenType::KwElse => Some(kw::Else),
             TokenType::KwEnum => Some(kw::Enum),
@@ -513,6 +516,7 @@ macro_rules! exp {
     (ContractRequires) => { exp!(@kw, ContractRequires, KwContractRequires) };
     (Crate)          => { exp!(@kw, Crate,      KwCrate) };
     (Default)        => { exp!(@kw, Default,    KwDefault) };
+    (Ignored)        => { exp!(@kw, Ignored,    KwIgnored) };
     (Dyn)            => { exp!(@kw, Dyn,        KwDyn) };
     (Else)           => { exp!(@kw, Else,       KwElse) };
     (Enum)           => { exp!(@kw, Enum,       KwEnum) };

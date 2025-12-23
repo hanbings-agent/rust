@@ -148,6 +148,7 @@ tests!(auto);
 tests!(builtin);
 tests!(catch);
 tests!(default);
+tests!(ignored);
 tests!(macro_rules);
 tests!(raw);
 tests!(reuse);

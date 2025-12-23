@@ -130,6 +130,7 @@ symbols! {
         ContractEnsures:    "contract_ensures",
         ContractRequires:   "contract_requires",
         Default:            "default",
+        Ignored:            "ignored",
         MacroRules:         "macro_rules",
         Raw:                "raw",
         Reuse:              "reuse",
