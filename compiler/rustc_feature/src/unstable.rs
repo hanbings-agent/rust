@@ -487,6 +487,8 @@ declare_features! (
     (unstable, exhaustive_patterns, "1.13.0", Some(51085)),
     /// Disallows `extern` without an explicit ABI.
     (unstable, explicit_extern_abis, "1.88.0", Some(134986)),
+    /// Allows explicit `ignored` binding placeholders in patterns.
+    (unstable, explicit_ignored_bindings, "1.90.0", None),
     /// Allows explicit tail calls via `become` expression.
     (incomplete, explicit_tail_calls, "1.72.0", Some(112788)),
     /// Allows using `#[export_stable]` which indicates that an item is exportable.
