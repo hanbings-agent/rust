@@ -95,6 +95,7 @@ pub enum TokenType {
     KwFor,
     KwGen,
     KwIf,
+    KwIgnored,
     KwImpl,
     KwIn,
     KwLet,
@@ -232,6 +233,7 @@ impl TokenType {
             KwFor,
             KwGen,
             KwIf,
+            KwIgnored,
             KwImpl,
             KwIn,
             KwLet,
@@ -307,6 +309,7 @@ impl TokenType {
             TokenType::KwFor => Some(kw::For),
             TokenType::KwGen => Some(kw::Gen),
             TokenType::KwIf => Some(kw::If),
+            TokenType::KwIgnored => Some(kw::Ignored),
             TokenType::KwImpl => Some(kw::Impl),
             TokenType::KwIn => Some(kw::In),
             TokenType::KwLet => Some(kw::Let),
@@ -521,6 +524,7 @@ macro_rules! exp {
     (For)            => { exp!(@kw, For,        KwFor) };
     (Gen)            => { exp!(@kw, Gen,        KwGen) };
     (If)             => { exp!(@kw, If,         KwIf) };
+    (Ignored)        => { exp!(@kw, Ignored,    KwIgnored) };
     (Impl)           => { exp!(@kw, Impl,       KwImpl) };
     (In)             => { exp!(@kw, In,         KwIn) };
     (Let)            => { exp!(@kw, Let,        KwLet) };

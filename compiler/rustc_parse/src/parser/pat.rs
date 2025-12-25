@@ -765,6 +765,13 @@ impl<'a> Parser<'a> {
         } else if self.eat_keyword(exp!(Underscore)) {
             // Parse `_`
             PatKind::Wild
+        } else if self.check_keyword(exp!(Ignored))
+            && !self.look_ahead(1, |t| matches!(t.kind, token::PathSep | token::Bang))
+        {
+            self.bump();
+            // An explicit ignored binding placeholder `ignored`
+            self.psess.gated_spans.gate(sym::explicit_ignored_bindings, self.prev_token.span);
+            PatKind::Wild
         } else if self.eat_keyword(exp!(Mut)) {
             self.parse_pat_ident_mut()?
         } else if self.eat_keyword(exp!(Ref)) {

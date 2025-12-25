@@ -1,0 +1,13 @@
+error[E0658]: explicit `ignored` binding placeholders are experimental
+  --> $DIR/feature-gate-explicit-ignored-bindings.rs:4:13
+   |
+LL |     let (a, ignored) = (1, 2);
+   |             ^^^^^^^
+   |
+   = help: add `#![feature(explicit_ignored_bindings)]` to the crate attributes to enable
+   = note: this compiler was built on YYYY-MM-DD; consider upgrading it if it is out of date
+
+error: aborting due to previous error
+
+For more information about this error, try `rustc --explain E0658`.
+
